@@ -150,11 +150,12 @@ body{display:flex;flex-direction:column;align-items:center;padding:0 0 40px;}
 #resultOverlay{
   position:fixed;inset:0;background:rgba(6,6,10,0.92);
   display:none;flex-direction:column;align-items:center;justify-content:center;
-  z-index:200;backdrop-filter:blur(8px);
+  z-index:200;backdrop-filter:blur(8px);overflow-y:auto;
 }
 .result-box{
   background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);
-  border-radius:16px;padding:48px 56px;max-width:560px;width:90%;text-align:center;
+  border-radius:16px;padding:48px 56px;max-width:580px;width:90%;text-align:center;
+  margin:20px 0;
 }
 .result-icon{font-size:64px;line-height:1;margin-bottom:16px;}
 .result-title{font-size:32px;font-weight:900;margin-bottom:8px;}
@@ -172,6 +173,36 @@ body{display:flex;flex-direction:column;align-items:center;padding:0 0 40px;}
   transition:background .15s,border-color .15s;
 }
 .replay-btn:hover{background:rgba(255,92,26,0.3);border-color:rgba(255,92,26,0.9);}
+
+/* ── VICTORY SPECIFIC ── */
+.victory-badge{
+  display:inline-block;font-size:11px;font-weight:700;letter-spacing:1.5px;
+  padding:4px 12px;border-radius:4px;margin-bottom:20px;
+}
+.victory-valuation{
+  font-size:52px;font-weight:900;line-height:1;
+  background:linear-gradient(135deg,#fff 0%,var(--green) 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;margin:8px 0;
+}
+.victory-valuation-label{font-size:12px;color:var(--dim2);letter-spacing:1px;margin-bottom:20px;}
+.news-headlines{
+  text-align:left;margin:0 0 24px;display:flex;flex-direction:column;gap:8px;
+}
+.news-item{
+  background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);
+  border-left:3px solid var(--accent);border-radius:6px;
+  padding:10px 14px;font-size:13px;color:var(--dim);line-height:1.5;
+  animation:newsSlide 0.4s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes newsSlide{from{opacity:0;transform:translateX(-10px);}to{opacity:1;transform:translateX(0);}}
+.news-item strong{color:#fff;}
+.news-src{font-size:10px;color:var(--dim2);margin-top:3px;}
+.rating-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 16px;border-radius:20px;font-size:12px;font-weight:700;
+  margin-bottom:20px;border:1px solid;
+}
 
 /* ── CHIP TYPE SELECTOR ── */
 .chip-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;}
@@ -284,13 +315,15 @@ body{display:flex;flex-direction:column;align-items:center;padding:0 0 40px;}
   #waferScene { gap: 10px; padding: 12px 0; }
 
   /* result overlay */
-  .result-box { padding: 28px 20px; width: 95vw; }
+  .result-box { padding: 24px 16px; width: 95vw; }
   .result-icon { font-size: 48px; }
   .result-title { font-size: 22px; }
   .result-sub { font-size: 13px; }
   .result-stats { gap: 8px; }
   .rstat { padding: 10px 6px; }
   .rstat-val { font-size: 16px; }
+  .victory-valuation { font-size: 38px; }
+  .news-item { font-size: 12px; }
 
   /* event popup */
   #eventPopup { top: auto; bottom: 80px; right: 10px; left: 10px; max-width: none; }
@@ -926,12 +959,11 @@ function doDesign(type, months){
     monthPasses(1); G.cash-=80; G.designQ+=12; designActions.review=true;
     addLog('外部专家 Review 完成，发现 3 处潜在风险已修复', 'good');
   } else if(type==='skip'){
-    monthPasses(-2); // save 2 months (negative)
-    G.month=Math.max(0,G.month-2); // actual save
-    G.month += 0; // recalculate
-    G.cash+=G.monthlyBurn*2; // refund months
-    G.designQ=Math.max(0,G.designQ-20);
-    addLog('⚡ 跳过部分设计步骤节省 2 个月，但设计质量下降', 'bad');
+    // 节省 2 个月：直接从已计入的时间里退回，并退回对应燃烧费用
+    G.month = Math.max(0, G.month - 2);
+    G.cash += G.monthlyBurn * 2;
+    G.designQ = Math.max(0, G.designQ - 20);
+    addLog('⚡ 跳过部分步骤，节省 2 个月（已退回），但设计质量下降 20 分', 'bad');
   }
   if(checkCashAndWindow()) return;
   renderDesignActions(({'7nm':8,'12nm':6,'14nm':5,'28nm':4}[chip.node]||6));
@@ -1223,6 +1255,48 @@ function doPost(type){
 // ══════════════════════════════════════════════
 //  END GAME
 // ══════════════════════════════════════════════
+
+// valBase: 首次成功、正常速度下的估值（亿人民币）
+const VICTORY_SCENARIOS = {
+  ai: {
+    customers: ['蔚来汽车','小鹏汽车','理想汽车','百度智能云','阿里云','字节火山云'],
+    headlines: [
+      (co,cust) => ({ text:`${cust}宣布采购 <strong>${co}</strong> 推理芯片，首批订单超 10 万片`, src:'36氪' }),
+      (co,cust) => ({ text:`大模型推理成本腰斩：<strong>${co}</strong> 的 AI 芯片性价比比 GPU 高 3 倍`, src:'InfoQ' }),
+      (co,cust) => ({ text:`${cust}自动驾驶算力升级，放弃英伟达，改用 <strong>${co}</strong> 定制芯片`, src:'界面新闻' }),
+    ],
+    valBase: 120,  // 亿
+  },
+  auto: {
+    customers: ['比亚迪','吉利汽车','长城汽车','上汽集团','广汽埃安','零跑汽车'],
+    headlines: [
+      (co,cust) => ({ text:`${cust}将 <strong>${co}</strong> 芯片列入核心供应商名单，年采购量超 50 万片`, src:'汽车之家' }),
+      (co,cust) => ({ text:`国产替代加速：<strong>${co}</strong> 车规芯片通过 AEC-Q100 认证`, src:'半导体行业观察' }),
+      (co,cust) => ({ text:`${cust}与 <strong>${co}</strong> 深度绑定，五年战略采购协议正式签署`, src:'财联社' }),
+    ],
+    valBase: 60,
+  },
+  comms: {
+    customers: ['中兴通讯','烽火通信','华为海思','紫光展锐','中国移动'],
+    headlines: [
+      (co,cust) => ({ text:`${cust}宣布 <strong>${co}</strong> 芯片进入 5G 基站核心供应链`, src:'C114通信网' }),
+      (co,cust) => ({ text:`打破垄断：<strong>${co}</strong> 的基带芯片开始替代进口方案`, src:'电子工程世界' }),
+      (co,cust) => ({ text:`${cust}完成联合测试，<strong>${co}</strong> 芯片性能达到国际同类水平`, src:'通信世界' }),
+    ],
+    valBase: 80,
+  },
+  isp: {
+    customers: ['OPPO','vivo','荣耀','传音控股','小米'],
+    headlines: [
+      (co,cust) => ({ text:`${cust}旗舰机型搭载 <strong>${co}</strong> 影像芯片，夜拍实测超越对手`, src:'数字尾巴' }),
+      (co,cust) => ({ text:`手机影像军备赛新选手：<strong>${co}</strong> ISP 芯片出货量破百万`, src:'IT之家' }),
+      (co,cust) => ({ text:`${cust} 与 <strong>${co}</strong> 签订三年采购框架协议`, src:'产业链观察' }),
+    ],
+    valBase: 45,
+  },
+};
+
+
 function endGame(type){
   const overlay=document.getElementById('resultOverlay');
   overlay.style.display='flex';
@@ -1233,41 +1307,133 @@ function endGame(type){
   const cashSpent=G.totalRaised-G.cash;
   const tries=G.tapeoutTries;
 
-  let icon,title,sub,color;
+  addLog(`游戏结束：${ type==='胜利'?'流片成功，顺利量产！': type==='过时'?'芯片已过时': '现金流断裂' }`,
+    type==='胜利'?'good':'bad');
+
   if(type==='胜利'){
-    icon='🎉'; title='流片成功，顺利量产！';
-    sub=`历经 <strong>${monthsTotal} 个月</strong>，${G.company} 终于完成了从 0 到量产的全过程。<br>
-    这一刻值得铭记。`;
-    color='var(--green)'; box.style.borderColor='rgba(46,196,182,0.4)';
+    // ── Rich victory screen ──
+    box.style.borderColor='rgba(46,196,182,0.35)';
+    box.style.background='rgba(10,24,22,0.7)';
+
+    const sc = VICTORY_SCENARIOS[G.chip.id] || VICTORY_SCENARIOS.ai;
+    const customers = [...sc.customers].sort(()=>Math.random()-0.5);
+    const cust1 = customers[0], cust2 = customers[1];
+    const allHeadlines = sc.headlines.map(fn=>fn(G.company, cust1));
+    const headline2 = sc.headlines[1](G.company, cust2);
+    const shownHeadlines = [allHeadlines[0], headline2, allHeadlines[2]];
+
+    // Performance rating
+    const perf = tries===1 && monthsTotal<=G.marketWindow*0.8 ? {
+      label:'教科书级操作', color:'var(--green)', bg:'rgba(46,196,182,0.12)', border:'rgba(46,196,182,0.4)'
+    } : tries===1 ? {
+      label:'老手水准', color:'var(--blue)', bg:'rgba(76,201,240,0.1)', border:'rgba(76,201,240,0.35)'
+    } : tries===2 ? {
+      label:'有惊无险', color:'var(--amber)', bg:'rgba(255,209,102,0.1)', border:'rgba(255,209,102,0.35)'
+    } : {
+      label:'九死一生', color:'var(--red)', bg:'rgba(255,69,69,0.1)', border:'rgba(255,69,69,0.35)'
+    };
+
+    // Valuation: base value scaled by speed and tape-out tries
+    const speedBonus = Math.max(0, (G.marketWindow - monthsTotal) / G.marketWindow);
+    const triesPenalty = Math.pow(0.72, tries - 1);
+    const valuation = Math.round(sc.valBase * (0.55 + speedBonus * 0.45) * triesPenalty / 5) * 5;
+
+    box.innerHTML = `
+      <div class="result-icon">🚀</div>
+      <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+        <span class="rating-chip" style="color:${perf.color};background:${perf.bg};border-color:${perf.border};">
+          ⭐ ${perf.label}
+        </span>
+      </div>
+      <div class="result-title" style="color:var(--green)">${G.company} 流片成功</div>
+      <div style="font-size:14px;color:var(--dim2);margin:6px 0 4px;">${G.chip.name} · ${G.chip.node} · 历经 ${monthsTotal} 个月</div>
+
+      <div class="victory-valuation" id="valuationNum">0<span style="-webkit-text-fill-color:rgba(255,255,255,0.5);background:none;font-size:32px;">亿</span></div>
+      <div class="victory-valuation-label">公司估值（人民币）</div>
+
+      <div class="news-headlines">
+        ${shownHeadlines.map((h,i)=>`
+          <div class="news-item" style="animation-delay:${0.1+i*0.12}s;">
+            ${h.text}
+            <div class="news-src">📰 ${h.src}</div>
+          </div>`).join('')}
+      </div>
+
+      <div class="result-stats">
+        <div class="rstat">
+          <div class="rstat-val" style="color:var(--amber)">${monthsTotal} 月</div>
+          <div class="rstat-label">总用时</div>
+        </div>
+        <div class="rstat">
+          <div class="rstat-val" style="color:var(--green)">${cashSpent} 万</div>
+          <div class="rstat-label">总投入</div>
+        </div>
+        <div class="rstat">
+          <div class="rstat-val" style="color:${tries===1?'var(--green)':'var(--amber)'}">${tries} 次</div>
+          <div class="rstat-label">流片次数</div>
+        </div>
+      </div>
+
+      <button class="replay-btn" onclick="location.reload()">再来一局</button>`;
+
+    // Animate valuation counter (update only the text node, keep the 亿 span)
+    setTimeout(()=>{
+      const el = document.getElementById('valuationNum');
+      const span = el.querySelector('span');
+      const start = Date.now();
+      const duration = 1400;
+      (function tick(){
+        const p = Math.min((Date.now()-start)/duration, 1);
+        const eased = 1-Math.pow(1-p,3);
+        el.firstChild.textContent = Math.round(eased*valuation);
+        if(p<1) requestAnimationFrame(tick);
+      })();
+    }, 350);
+
   } else if(type==='过时'){
-    icon='⏰'; title='芯片已经过时';
-    sub=`芯片流片成功了，但市场已经被竞争对手占领。<br>你的 ${G.chip.name} 上市时已落后一代，无人问津。`;
-    color='var(--amber)'; box.style.borderColor='rgba(255,209,102,0.4)';
+    box.style.borderColor='rgba(255,209,102,0.4)';
+    document.getElementById('rIcon').textContent='⏰';
+    document.getElementById('rTitle').innerHTML=`<span style="color:var(--amber)">芯片已经过时</span>`;
+    document.getElementById('rSub').innerHTML=`
+      芯片流片成功了，但市场已经被竞争对手占领。<br>
+      你的 <strong>${G.chip.name}</strong> 上市时已落后一代，无人问津。<br><br>
+      <span style="color:var(--dim2);font-size:13px;">整整 ${monthsTotal} 个月……只差那么一点。</span>`;
+    document.getElementById('rStats').innerHTML=`
+      <div class="rstat">
+        <div class="rstat-val" style="color:var(--amber)">${monthsTotal} 月</div>
+        <div class="rstat-label">总用时</div>
+      </div>
+      <div class="rstat">
+        <div class="rstat-val" style="color:var(--red)">${cashSpent} 万</div>
+        <div class="rstat-label">资金消耗</div>
+      </div>
+      <div class="rstat">
+        <div class="rstat-val" style="color:var(--red)">${tries} 次</div>
+        <div class="rstat-label">流片次数</div>
+      </div>`;
+
   } else {
-    icon='💸'; title='现金流断裂，公司倒闭';
-    sub=`在第 <strong>${monthsTotal} 个月</strong>，账上的钱终于烧完了。<br>
-    这是大多数芯片创业公司的结局。`;
-    color='var(--red)'; box.style.borderColor='rgba(255,69,69,0.4)';
+    // 破产
+    document.getElementById('rIcon').textContent='💸';
+    document.getElementById('rTitle').innerHTML=`<span style="color:var(--red)">现金流断裂，公司倒闭</span>`;
+    document.getElementById('rSub').innerHTML=`
+      在第 <strong>${monthsTotal} 个月</strong>，账上的钱终于烧完了。<br>
+      这是大多数芯片创业公司的结局。<br><br>
+      <span style="color:var(--dim2);font-size:13px;">芯片行业从来没有容易两个字。</span>`;
+    document.getElementById('rStats').innerHTML=`
+      <div class="rstat">
+        <div class="rstat-val" style="color:var(--amber)">${monthsTotal} 月</div>
+        <div class="rstat-label">总用时</div>
+      </div>
+      <div class="rstat">
+        <div class="rstat-val" style="color:var(--red)">${cashSpent} 万</div>
+        <div class="rstat-label">资金消耗</div>
+      </div>
+      <div class="rstat">
+        <div class="rstat-val" style="color:var(--red)">${tries} 次</div>
+        <div class="rstat-label">流片次数</div>
+      </div>`;
   }
-
-  document.getElementById('rIcon').textContent=icon;
-  document.getElementById('rTitle').innerHTML=`<span style="color:${color}">${title}</span>`;
-  document.getElementById('rSub').innerHTML=sub;
-  document.getElementById('rStats').innerHTML=`
-    <div class="rstat">
-      <div class="rstat-val" style="color:var(--amber)">${monthsTotal} 月</div>
-      <div class="rstat-label">总用时</div>
-    </div>
-    <div class="rstat">
-      <div class="rstat-val" style="color:var(--red)">${cashSpent} 万</div>
-      <div class="rstat-label">资金消耗</div>
-    </div>
-    <div class="rstat">
-      <div class="rstat-val" style="color:${tries<=1?'var(--green)':'var(--red)'}">${tries} 次</div>
-      <div class="rstat-label">流片次数</div>
-    </div>`;
-
-  addLog(`游戏结束：${title}`, type==='胜利'?'good':'bad');
 }
 
 // ══════════════════════════════════════════════
