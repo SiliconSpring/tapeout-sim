@@ -474,6 +474,13 @@ let companyInput = '';
 function initGame() {
   usedEvents = new Set();
   selectedChip = null;
+  companyInput = '';
+  // reset phase-level state
+  fundingDone = 0;
+  hiringDone = false;
+  designActions = {rtl:false,dft:false,timing:false,review:false};
+  verifDone = {func:false,formal:false,spice:false,drc:false};
+  postDone = {test:false,sample:false};
   G = {
     phase: 0,
     month: 0,
@@ -1019,7 +1026,7 @@ function renderTapeout(card){
       这是最关键的一刻。你即将把设计图纸交给台积电，<br>
       他们将在晶圆上把你的电路刻出来。<br><br>
       一旦开始，<strong>没有后台可以登录，没有代码可以改</strong>。<br><br>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;">
+      <div style="display:grid;grid-template-columns:${window.innerWidth<=640?'1fr':'1fr 1fr'};gap:12px;margin-top:8px;">
         <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:14px;">
           <div style="font-size:11px;color:var(--dim2);margin-bottom:4px;">流片费用</div>
           <div style="font-size:24px;font-weight:900;color:var(--red)">${G.tapeoutCost} 万元</div>
@@ -1267,16 +1274,6 @@ function endGame(type){
 //  MOBILE HELPERS
 // ══════════════════════════════════════════════
 const isMobile = () => window.innerWidth <= 640;
-
-// Override renderTapeout to stack on mobile
-const _origRenderTapeout = renderTapeout;
-function renderTapeout(card){
-  _origRenderTapeout(card);
-  if(isMobile()){
-    const inner = card.querySelector('[style*="grid-template-columns:1fr 1fr"]');
-    if(inner) inner.style.gridTemplateColumns = '1fr';
-  }
-}
 
 // ══════════════════════════════════════════════
 //  START
