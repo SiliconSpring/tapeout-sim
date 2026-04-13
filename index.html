@@ -214,6 +214,102 @@ body{display:flex;flex-direction:column;align-items:center;padding:0 0 40px;}
 
 @keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
 .fade-in{animation:fadeIn 0.32s cubic-bezier(0.22,1,0.36,1) both;}
+
+/* ══════════════ MOBILE ══════════════ */
+@media (max-width: 640px) {
+  body { padding-bottom: 24px; }
+
+  /* status bar: 2×2 */
+  #statusBar {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 12px 6px;
+    position: relative; /* don't sticky on mobile, saves space */
+  }
+  .stat { padding: 8px 10px; border-radius: 6px; }
+  .stat-label { font-size: 9px; }
+  .stat-val { font-size: 18px; }
+  .stat-sub { font-size: 9px; display: none; } /* hide sub on mobile */
+
+  /* phase header */
+  #phaseHeader { padding: 6px 12px; gap: 6px; }
+  .pdot { width: 20px; height: 3px; }
+  .phase-name { font-size: 10px; }
+
+  /* single column layout */
+  #main {
+    grid-template-columns: 1fr;
+    padding: 0 10px;
+    gap: 10px;
+    margin-top: 8px;
+  }
+
+  /* game card */
+  #gameCard { padding: 16px; min-height: auto; border-radius: 10px; }
+  .card-title { font-size: 10px; }
+  .card-body { font-size: 14px; line-height: 1.65; }
+
+  /* log panel: compact, last */
+  #logPanel { max-height: 130px; border-radius: 10px; padding: 10px 12px; order: 99; }
+  .log-title { margin-bottom: 6px; }
+  .log-item { font-size: 11px; padding: 4px 6px; }
+
+  /* chip grid: 1 column */
+  .chip-grid { grid-template-columns: 1fr; }
+  .chip-opt { padding: 12px; }
+  .chip-opt-name { font-size: 13px; }
+
+  /* action buttons: larger tap target */
+  .act-btn {
+    padding: 14px 14px;
+    font-size: 14px;
+    min-height: 52px;
+    border-radius: 8px;
+  }
+  .act-btn .act-cost { font-size: 11px; }
+
+  /* stat cards inside game */
+  .stat-row { gap: 8px; }
+  .stat-card { padding: 12px 10px; }
+  .stat-val { font-size: 22px; }
+  .stat-label { font-size: 10px; }
+  .stat-sub { font-size: 10px; }
+
+  /* two-col layouts inside card: stack */
+  .cols { grid-template-columns: 1fr !important; gap: 12px !important; }
+
+  /* wafer: smaller */
+  .wafer { width: 140px; height: 140px; }
+  .yield-bar-wrap { width: 140px; }
+  #waferScene { gap: 10px; padding: 12px 0; }
+
+  /* result overlay */
+  .result-box { padding: 28px 20px; width: 95vw; }
+  .result-icon { font-size: 48px; }
+  .result-title { font-size: 22px; }
+  .result-sub { font-size: 13px; }
+  .result-stats { gap: 8px; }
+  .rstat { padding: 10px 6px; }
+  .rstat-val { font-size: 16px; }
+
+  /* event popup */
+  #eventPopup { top: auto; bottom: 80px; right: 10px; left: 10px; max-width: none; }
+
+  /* text input */
+  .text-input { font-size: 16px; } /* prevent iOS zoom */
+
+  /* inline grid cards (funding/tapeout) */
+  #gameCard [style*="grid-template-columns:1fr 1fr"] {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 380px) {
+  #statusBar { grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 8px 4px; }
+  .stat-val { font-size: 15px; }
+  #main { padding: 0 8px; }
+  .act-btn { font-size: 13px; padding: 12px; }
+}
 </style>
 </head>
 <body>
@@ -1165,6 +1261,21 @@ function endGame(type){
     </div>`;
 
   addLog(`游戏结束：${title}`, type==='胜利'?'good':'bad');
+}
+
+// ══════════════════════════════════════════════
+//  MOBILE HELPERS
+// ══════════════════════════════════════════════
+const isMobile = () => window.innerWidth <= 640;
+
+// Override renderTapeout to stack on mobile
+const _origRenderTapeout = renderTapeout;
+function renderTapeout(card){
+  _origRenderTapeout(card);
+  if(isMobile()){
+    const inner = card.querySelector('[style*="grid-template-columns:1fr 1fr"]');
+    if(inner) inner.style.gridTemplateColumns = '1fr';
+  }
 }
 
 // ══════════════════════════════════════════════
