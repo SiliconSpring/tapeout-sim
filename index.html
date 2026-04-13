@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>流片模拟器 · Tape-Out Simulator</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --bg:#06060a;
+  --panel:rgba(255,255,255,0.04);
+  --border:rgba(255,255,255,0.08);
+  --accent:#ff5c1a;
+  --green:#2ec4b6;
+  --red:#ff4545;
+  --amber:#ffd166;
+  --blue:#4cc9f0;
+  --dim:rgba(255,255,255,0.7);
+  --dim2:rgba(255,255,255,0.38);
+}
+html,body{width:100%;min-height:100%;background:var(--bg);
+  font-family:"PingFang SC","苹方",system-ui,sans-serif;color:#fff;}
+body{display:flex;flex-direction:column;align-items:center;padding:0 0 40px;}
+
+/* ── TOP STATUS BAR ── */
+#statusBar{
+  width:100%;max-width:900px;padding:14px 24px 0;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:12px;
+  position:sticky;top:0;z-index:100;
+  background:linear-gradient(var(--bg) 85%, transparent);
+  padding-bottom:8px;
+}
+.stat{
+  background:rgba(6,6,10,0.85);border:1px solid var(--border);
+  border-radius:8px;padding:10px 14px;backdrop-filter:blur(12px);
+}
+.stat-label{font-size:10px;color:var(--dim2);letter-spacing:1px;margin-bottom:3px;}
+.stat-val{font-size:22px;font-weight:900;line-height:1;}
+.stat-sub{font-size:10px;color:var(--dim2);margin-top:2px;}
+.cash-bar,.time-bar{
+  height:3px;border-radius:2px;margin-top:6px;
+  background:rgba(255,255,255,0.08);overflow:hidden;
+}
+.cash-fill{height:100%;background:var(--green);border-radius:2px;transition:width .5s ease;}
+.time-fill{height:100%;background:var(--amber);border-radius:2px;transition:width .5s ease;}
+
+/* ── PHASE HEADER ── */
+#phaseHeader{
+  width:100%;max-width:900px;padding:8px 24px;
+  display:flex;align-items:center;gap:10px;margin-top:4px;
+}
+.phase-dots{display:flex;gap:6px;}
+.pdot{width:28px;height:4px;border-radius:2px;background:rgba(255,255,255,0.12);transition:background .3s;}
+.pdot.done{background:var(--accent);}
+.pdot.active{background:#fff;}
+.phase-name{font-size:11px;color:var(--dim2);letter-spacing:1.5px;margin-left:4px;}
+
+/* ── MAIN LAYOUT ── */
+#main{
+  width:100%;max-width:900px;padding:0 24px;
+  display:grid;grid-template-columns:1fr 280px;gap:16px;
+  margin-top:12px;
+}
+
+/* ── GAME CARD ── */
+#gameCard{
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;padding:28px;min-height:420px;
+  display:flex;flex-direction:column;gap:16px;
+  position:relative;overflow:hidden;
+}
+#gameCard::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(circle at 80% 20%, rgba(255,92,26,0.06) 0%, transparent 60%);
+  pointer-events:none;
+}
+.card-title{font-size:11px;color:var(--accent);letter-spacing:2px;font-weight:700;}
+.card-body{font-size:16px;line-height:1.75;color:var(--dim);flex:1;}
+.card-body strong{color:#fff;}
+.card-body .highlight{color:var(--accent);font-weight:700;}
+.card-body .good{color:var(--green);font-weight:700;}
+.card-body .bad{color:var(--red);font-weight:700;}
+
+/* action buttons */
+.actions{display:flex;flex-direction:column;gap:8px;}
+.act-btn{
+  background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);
+  border-radius:8px;padding:12px 16px;cursor:pointer;text-align:left;
+  font-family:inherit;color:#fff;font-size:14px;line-height:1.5;
+  transition:border-color .15s,background .15s,transform .1s;
+}
+.act-btn:hover{border-color:rgba(255,92,26,0.6);background:rgba(255,92,26,0.08);transform:translateY(-1px);}
+.act-btn:active{transform:translateY(0);}
+.act-btn.danger{border-color:rgba(255,69,69,0.3);background:rgba(255,69,69,0.04);}
+.act-btn.danger:hover{border-color:rgba(255,69,69,0.7);background:rgba(255,69,69,0.12);}
+.act-btn.primary{border-color:rgba(255,92,26,0.5);background:rgba(255,92,26,0.1);}
+.act-btn.primary:hover{border-color:rgba(255,92,26,0.9);background:rgba(255,92,26,0.2);}
+.act-btn .act-cost{font-size:11px;color:var(--dim2);margin-top:3px;}
+.act-btn:disabled{opacity:0.35;cursor:not-allowed;transform:none;}
+
+/* ── EVENT LOG ── */
+#logPanel{
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:0;
+  max-height:500px;overflow:hidden;
+}
+.log-title{font-size:10px;color:var(--dim2);letter-spacing:1.5px;margin-bottom:10px;flex-shrink:0;}
+#logList{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;}
+#logList::-webkit-scrollbar{width:3px;}
+#logList::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.12);border-radius:2px;}
+.log-item{font-size:12px;line-height:1.5;color:var(--dim2);padding:6px 8px;
+  border-radius:5px;background:rgba(255,255,255,0.02);border-left:2px solid rgba(255,255,255,0.08);}
+.log-item.event{border-left-color:var(--amber);color:rgba(255,255,255,0.7);}
+.log-item.good{border-left-color:var(--green);}
+.log-item.bad{border-left-color:var(--red);}
+.log-item.phase{border-left-color:var(--accent);font-weight:700;color:#fff;
+  background:rgba(255,92,26,0.06);}
+.log-month{font-size:10px;color:var(--dim2);margin-right:4px;}
+
+/* ── WAFER ANIMATION ── */
+#waferScene{display:none;flex-direction:column;align-items:center;gap:16px;padding:20px 0;}
+.wafer{
+  width:180px;height:180px;border-radius:50%;border:2px solid rgba(255,255,255,0.15);
+  position:relative;overflow:hidden;background:#0a0a1a;
+}
+.wafer-grid{
+  position:absolute;inset:4px;
+  display:grid;gap:2px;
+}
+.die{border-radius:2px;transition:background 0.15s;}
+.die.good{background:rgba(46,196,182,0.7);}
+.die.fail{background:rgba(255,69,69,0.7);}
+.die.edge{background:rgba(255,255,255,0.06);}
+.die.pending{background:rgba(255,255,255,0.12);}
+.wafer-ring{
+  position:absolute;inset:0;border-radius:50%;
+  border:2px solid transparent;
+  animation:waferSpin 4s linear infinite;
+  background:
+    linear-gradient(var(--bg),var(--bg)) padding-box,
+    conic-gradient(from 0deg, rgba(255,92,26,0.8) 0%, transparent 30%, rgba(255,92,26,0.1) 100%) border-box;
+}
+@keyframes waferSpin{to{transform:rotate(360deg);}}
+.wafer-status{font-size:13px;color:var(--dim);text-align:center;line-height:1.75;min-height:42px;}
+.yield-bar-wrap{width:180px;}
+.yield-bar-bg{height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;}
+.yield-bar-fill{height:100%;border-radius:3px;width:0%;transition:width 2s ease;}
+
+/* ── SUCCESS OVERLAY ── */
+#resultOverlay{
+  position:fixed;inset:0;background:rgba(6,6,10,0.92);
+  display:none;flex-direction:column;align-items:center;justify-content:center;
+  z-index:200;backdrop-filter:blur(8px);
+}
+.result-box{
+  background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);
+  border-radius:16px;padding:48px 56px;max-width:560px;width:90%;text-align:center;
+}
+.result-icon{font-size:64px;line-height:1;margin-bottom:16px;}
+.result-title{font-size:32px;font-weight:900;margin-bottom:8px;}
+.result-sub{font-size:15px;color:var(--dim);line-height:1.7;margin-bottom:24px;}
+.result-stats{
+  display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:28px;
+}
+.rstat{background:rgba(255,255,255,0.04);border-radius:8px;padding:12px 8px;}
+.rstat-val{font-size:20px;font-weight:900;}
+.rstat-label{font-size:11px;color:var(--dim2);margin-top:3px;}
+.replay-btn{
+  background:rgba(255,92,26,0.15);border:1px solid rgba(255,92,26,0.5);
+  color:#fff;font-family:inherit;font-size:15px;font-weight:700;
+  padding:12px 36px;border-radius:8px;cursor:pointer;
+  transition:background .15s,border-color .15s;
+}
+.replay-btn:hover{background:rgba(255,92,26,0.3);border-color:rgba(255,92,26,0.9);}
+
+/* ── CHIP TYPE SELECTOR ── */
+.chip-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;}
+.chip-opt{
+  border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:14px;
+  cursor:pointer;transition:border-color .15s,background .15s;
+  background:rgba(255,255,255,0.02);
+}
+.chip-opt:hover{border-color:rgba(255,92,26,0.6);background:rgba(255,92,26,0.07);}
+.chip-opt.selected{border-color:var(--accent);background:rgba(255,92,26,0.12);}
+.chip-opt-name{font-size:14px;font-weight:700;margin-bottom:4px;}
+.chip-opt-desc{font-size:11px;color:var(--dim2);line-height:1.5;}
+.chip-opt-tag{font-size:10px;padding:2px 8px;border-radius:3px;display:inline-block;margin-top:6px;font-weight:700;}
+
+/* input */
+.text-input{
+  width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);
+  border-radius:6px;padding:10px 14px;color:#fff;font-family:inherit;font-size:15px;
+  outline:none;transition:border-color .15s;
+}
+.text-input:focus{border-color:rgba(255,92,26,0.6);}
+
+/* random event popup */
+#eventPopup{
+  position:fixed;top:20px;right:20px;z-index:150;
+  max-width:320px;display:none;
+  background:rgba(12,12,20,0.95);border:1px solid rgba(255,209,102,0.4);
+  border-radius:10px;padding:16px 18px;backdrop-filter:blur(12px);
+  animation:popIn .3s cubic-bezier(0.22,1,0.36,1);
+}
+@keyframes popIn{from{opacity:0;transform:translateY(-12px);}to{opacity:1;transform:translateY(0);}}
+.popup-title{font-size:11px;color:var(--amber);letter-spacing:1px;margin-bottom:8px;}
+.popup-body{font-size:13px;color:var(--dim);line-height:1.6;margin-bottom:12px;}
+.popup-close{
+  background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);
+  border-radius:5px;padding:6px 14px;color:#fff;font-family:inherit;font-size:12px;
+  cursor:pointer;transition:background .15s;
+}
+.popup-close:hover{background:rgba(255,255,255,0.16);}
+
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+.fade-in{animation:fadeIn 0.32s cubic-bezier(0.22,1,0.36,1) both;}
+</style>
+</head>
+<body>
+
+<!-- STATUS BAR -->
+<div id="statusBar">
+  <div class="stat">
+    <div class="stat-label">💰 现金剩余</div>
+    <div class="stat-val" id="sCash" style="color:var(--green)">—</div>
+    <div class="stat-sub" id="sRunway">— 个月现金流</div>
+    <div class="cash-bar"><div class="cash-fill" id="sCashBar" style="width:100%"></div></div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">📅 已过时间</div>
+    <div class="stat-val" id="sMonth" style="color:var(--amber)">—</div>
+    <div class="stat-sub" id="sWindow">市场窗口剩余 — 月</div>
+    <div class="time-bar"><div class="time-fill" id="sTimeBar" style="width:100%"></div></div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">🧑‍💻 团队规模</div>
+    <div class="stat-val" id="sTeam" style="color:var(--blue)">—</div>
+    <div class="stat-sub" id="sBurn">月消耗 —万</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">📊 流片成功率</div>
+    <div class="stat-val" id="sRate" style="color:var(--dim2)">?</div>
+    <div class="stat-sub" id="sRateSub">需完成设计和验证</div>
+  </div>
+</div>
+
+<!-- PHASE HEADER -->
+<div id="phaseHeader">
+  <div class="phase-dots">
+    <div class="pdot active" id="pd0"></div>
+    <div class="pdot" id="pd1"></div>
+    <div class="pdot" id="pd2"></div>
+    <div class="pdot" id="pd3"></div>
+    <div class="pdot" id="pd4"></div>
+    <div class="pdot" id="pd5"></div>
+    <div class="pdot" id="pd6"></div>
+  </div>
+  <div class="phase-name" id="phaseName">创立公司</div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+  <div id="gameCard">
+    <!-- content rendered by JS -->
+  </div>
+  <div id="logPanel">
+    <div class="log-title">事件日志</div>
+    <div id="logList"></div>
+  </div>
+</div>
+
+<!-- WAFER SCENE (injected into gameCard) -->
+<div id="waferScene">
+  <div class="wafer">
+    <div class="wafer-grid" id="waferGrid"></div>
+    <div class="wafer-ring"></div>
+  </div>
+  <div class="wafer-status" id="waferStatus">准备流片…</div>
+  <div class="yield-bar-wrap">
+    <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--dim2);margin-bottom:4px;">
+      <span>良率</span><span id="yieldPct">0%</span>
+    </div>
+    <div class="yield-bar-bg"><div class="yield-bar-fill" id="yieldFill"></div></div>
+  </div>
+</div>
+
+<!-- RANDOM EVENT POPUP -->
+<div id="eventPopup">
+  <div class="popup-title" id="popupTitle">⚡ 突发事件</div>
+  <div class="popup-body" id="popupBody"></div>
+  <button class="popup-close" id="popupClose">知道了</button>
+</div>
+
+<!-- RESULT OVERLAY -->
+<div id="resultOverlay">
+  <div class="result-box fade-in">
+    <div class="result-icon" id="rIcon">—</div>
+    <div class="result-title" id="rTitle">—</div>
+    <div class="result-sub" id="rSub">—</div>
+    <div class="result-stats" id="rStats"></div>
+    <button class="replay-btn" onclick="initGame()">再试一次</button>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  GAME DATA
+// ══════════════════════════════════════════════
+const CHIPS = [
+  { id:'ai',   name:'AI推理芯片',  node:'7nm',   window:18, revenue:8000, risk:'高',  riskColor:'var(--red)',
+    desc:'需求爆炸，但竞争最激烈，台积电排期极难。稍慢就被超越。' },
+  { id:'auto', name:'汽车芯片',   node:'28nm',  window:42, revenue:4000, risk:'低',  riskColor:'var(--green)',
+    desc:'认证周期长但市场稳定，客户黏性高，容错率相对高。' },
+  { id:'comms',name:'5G通信芯片', node:'12nm',  window:30, revenue:5000, risk:'中',  riskColor:'var(--amber)',
+    desc:'技术壁垒高，客户集中，一旦进入核心供应链收益可观。' },
+  { id:'isp',  name:'图像信号处理',node:'14nm',  window:24, revenue:3000, risk:'中',  riskColor:'var(--amber)',
+    desc:'手机供应链配套，量大但毛利适中，竞争者众多。' },
+];
+
+const RANDOM_EVENTS = [
+  { id:'resign',  phase:[2,3,4], title:'⚠️ 核心工程师离职',
+    body(G){ const n=G.company; return `你的首席架构师突然宣布去大厂，带走了 <strong>${randInt(1,2)} 名</strong> 工程师。团队士气受挫。`; },
+    effect(G){ G.teamSize=Math.max(1,G.teamSize-randInt(1,2)); G.morale=Math.max(10,G.morale-20); G.designQ=Math.max(0,G.designQ-8); },
+    type:'bad' },
+  { id:'rival',   phase:[2,3,4,5], title:'🏃 竞争对手发布产品',
+    body(G){ return `${['寒武纪','地平线','黑芝麻'][randInt(0,2)]} 刚发布了一款类似产品，市场窗口缩短了 <strong>3 个月</strong>。`; },
+    effect(G){ G.marketWindow=Math.max(1,G.marketWindow-3); },
+    type:'bad' },
+  { id:'fab_delay', phase:[4,5], title:'🏭 台积电产能紧张',
+    body(G){ return `台积电通知你，${G.chip.node} 产线排期推迟 <strong>2 个月</strong>，流片费用上涨 15%。`; },
+    effect(G){ G.month+=2; G.tapeoutCost=Math.round(G.tapeoutCost*1.15); },
+    type:'bad' },
+  { id:'bug_found', phase:[3,4], title:'🐛 发现严重设计缺陷',
+    body(G){ const bugs=['时钟树路径存在竞争冒险','地线噪声超标影响模拟模块','DFT 链路断路，无法测试']; return `仿真发现：${bugs[randInt(0,2)]}。需要重新修改 RTL，设计质量下降。`; },
+    effect(G){ G.designQ=Math.max(0,G.designQ-15); G.month+=1; },
+    type:'bad' },
+  { id:'subsidy',  phase:[1,2], title:'🎉 政府补贴到账',
+    body(G){ const amt=randInt(300,800); G._subsidyAmt=amt; return `市科技局批准了集成电路专项补贴，到账 <strong>${amt} 万元</strong>。`; },
+    effect(G){ G.cash+=G._subsidyAmt; },
+    type:'good' },
+  { id:'talent',   phase:[2,3], title:'🌟 顶级人才加盟',
+    body(G){ return `前英伟达架构师主动找上门，薪资要求合理。设计质量显著提升。`; },
+    effect(G){ G.teamSize+=1; G.designQ+=12; G.morale+=10; },
+    type:'good' },
+  { id:'morale_low', phase:[2,3,4], title:'😔 团队压力过大',
+    body(G){ return `连续加班 3 个月，多名工程师出现倦怠，需要给大家放假调整。损失 1 个月进度。`; },
+    effect(G){ G.month+=1; G.morale=Math.max(20,G.morale-15); },
+    type:'bad' },
+  { id:'ip_issue', phase:[3], title:'⚖️ IP 授权纠纷',
+    body(G){ return `第三方 IP 供应商突然要求重新谈判授权费，谈判耗时 2 个月，额外支出 <strong>100 万元</strong>。`; },
+    effect(G){ G.cash-=100; G.month+=2; },
+    type:'bad' },
+  { id:'investor', phase:[2,3,4], title:'💼 新投资人注资',
+    body(G){ const amt=randInt(500,1500); G._invAmt=amt; return `一家半导体产业基金看好你们的方向，追加投资 <strong>${amt} 万元</strong>。`; },
+    effect(G){ G.cash+=G._invAmt; },
+    type:'good' },
+];
+
+const FAILURE_MSGS = [
+  '掩膜版方向标记错误，整批晶圆全部报废',
+  'VDD 未连通 PAD，芯片无法上电',
+  '金属层出现大面积短路，无法修复',
+  '时序违例导致在高频下功能完全紊乱',
+  '光刻机参数设置错误，线宽超标 40%',
+  '台积电工艺偏差导致阈值电压漂移，良率 < 3%',
+  'DRC 通过但 LVS 存在隐性差异，电路功能异常',
+  '热仿真不足导致工作时芯片过热，封装后全损',
+];
+
+// ══════════════════════════════════════════════
+//  GAME STATE
+// ══════════════════════════════════════════════
+let G = {};
+let usedEvents = new Set();
+let selectedChip = null;
+let companyInput = '';
+
+function initGame() {
+  usedEvents = new Set();
+  selectedChip = null;
+  G = {
+    phase: 0,
+    month: 0,
+    cash: 0,
+    monthlyBurn: 0,
+    teamSize: 0,
+    morale: 85,
+    designQ: 0,
+    verifQ: 0,
+    chip: null,
+    marketWindow: 0,
+    company: '',
+    tapeoutTries: 0,
+    tapeoutCost: 0,
+    totalRaised: 0,
+    tapeoutSuccess: false,
+    revenue: 0,
+    founders: 2,
+    log: [],
+  };
+  document.getElementById('resultOverlay').style.display='none';
+  renderPhase();
+  updateStatus();
+}
+
+// ══════════════════════════════════════════════
+//  UTILITIES
+// ══════════════════════════════════════════════
+function randInt(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+
+function addLog(text, type=''){
+  const month = G.month;
+  G.log.unshift({text,type,month});
+  renderLog();
+}
+
+function renderLog(){
+  const list = document.getElementById('logList');
+  list.innerHTML = G.log.slice(0,30).map(l=>`
+    <div class="log-item ${l.type}">
+      <span class="log-month">M${l.month}</span>${l.text}
+    </div>`).join('');
+}
+
+function updateStatus(){
+  const chip = G.chip;
+  const windowLeft = chip ? Math.max(0, G.marketWindow - G.month) : '—';
+  const runway = G.monthlyBurn>0 ? Math.floor(G.cash/G.monthlyBurn) : '∞';
+
+  document.getElementById('sCash').textContent = G.cash>=0 ? `${G.cash}万` : `−${Math.abs(G.cash)}万`;
+  document.getElementById('sCash').style.color = G.cash<500 ? 'var(--red)' : 'var(--green)';
+  document.getElementById('sRunway').textContent = `${runway} 个月现金流`;
+  document.getElementById('sMonth').textContent = `第 ${G.month} 月`;
+  document.getElementById('sWindow').textContent = chip ? `市场窗口剩余 ${windowLeft} 月` : '尚未选择芯片';
+
+  // cash bar: relative to total raised
+  const maxCash = Math.max(G.totalRaised, G.cash+1);
+  document.getElementById('sCashBar').style.width = `${Math.max(0,Math.min(100,G.cash/maxCash*100))}%`;
+  document.getElementById('sCashBar').style.background = G.cash<500?'var(--red)':'var(--green)';
+
+  // time bar
+  if(chip){
+    const pct = Math.max(0,100-G.month/G.marketWindow*100);
+    document.getElementById('sTimeBar').style.width=pct+'%';
+    document.getElementById('sTimeBar').style.background=pct<25?'var(--red)':pct<50?'var(--amber)':'var(--green)';
+  }
+
+  document.getElementById('sTeam').textContent = G.teamSize ? `${G.teamSize} 人` : '—';
+  document.getElementById('sBurn').textContent = G.monthlyBurn ? `月消耗 ${G.monthlyBurn}万` : '尚未组建';
+
+  if(G.phase>=3){
+    const rate = calcRate();
+    document.getElementById('sRate').textContent = `${rate}%`;
+    document.getElementById('sRate').style.color = rate<20?'var(--red)':rate<40?'var(--amber)':'var(--green)';
+    document.getElementById('sRateSub').textContent = `设计${G.designQ}分 · 验证${G.verifQ}分`;
+  } else {
+    document.getElementById('sRate').textContent='?';
+    document.getElementById('sRate').style.color='var(--dim2)';
+    document.getElementById('sRateSub').textContent='需完成设计和验证';
+  }
+
+  // phase dots
+  const PHASES=['创立公司','天使融资','组建团队','芯片设计','验证测试','准备流片','量产销售'];
+  for(let i=0;i<7;i++){
+    const d=document.getElementById(`pd${i}`);
+    d.className='pdot'+(i<G.phase?' done':i===G.phase?' active':'');
+  }
+  document.getElementById('phaseName').textContent=PHASES[G.phase]||'';
+}
+
+function calcRate(){
+  let r = 14;
+  r += (G.designQ/10)*3;
+  r += (G.verifQ/10)*2.5;
+  r += Math.min(G.teamSize,15)*0.8;
+  r += G.morale>70?5:G.morale>50?0:-5;
+  r -= G.tapeoutTries*8;
+  return Math.round(Math.max(4, Math.min(68, r)));
+}
+
+function monthPasses(n=1, costPerMonth=null){
+  G.month += n;
+  const burn = costPerMonth!==null ? costPerMonth*n : G.monthlyBurn*n;
+  G.cash -= burn;
+  checkCashAndWindow();
+}
+
+function checkCashAndWindow(){
+  if(G.cash<=0){ endGame('破产'); return true; }
+  if(G.chip && G.month>=G.marketWindow+6){ endGame('过时'); return true; }
+  return false;
+}
+
+// ══════════════════════════════════════════════
+//  RANDOM EVENT
+// ══════════════════════════════════════════════
+function maybeEvent(){
+  if(Math.random()>0.35) return;
+  const available = RANDOM_EVENTS.filter(e=>
+    e.phase.includes(G.phase) && !usedEvents.has(e.id)
+  );
+  if(!available.length) return;
+  const ev = available[randInt(0,available.length-1)];
+  usedEvents.add(ev.id);
+  ev.effect(G);
+  updateStatus();
+  addLog(ev.title+': '+ev.body(G).replace(/<[^>]+>/g,''), ev.type==='good'?'good':'bad');
+  showPopup(ev.title, ev.body(G));
+}
+
+function showPopup(title, body){
+  document.getElementById('popupTitle').innerHTML = title;
+  document.getElementById('popupBody').innerHTML = body;
+  const p=document.getElementById('eventPopup');
+  p.style.display='block';
+  document.getElementById('popupClose').onclick=()=>{ p.style.display='none'; };
+}
+
+// ══════════════════════════════════════════════
+//  PHASE RENDERERS
+// ══════════════════════════════════════════════
+function renderPhase(){
+  const card=document.getElementById('gameCard');
+  card.innerHTML='';
+  card.className='fade-in';
+  void card.offsetWidth; // reflow for animation
+
+  switch(G.phase){
+    case 0: renderIntro(card); break;
+    case 1: renderFunding(card); break;
+    case 2: renderHiring(card); break;
+    case 3: renderDesign(card); break;
+    case 4: renderVerify(card); break;
+    case 5: renderTapeout(card); break;
+    case 6: renderPost(card); break;
+  }
+  updateStatus();
+}
+
+// ─── PHASE 0: INTRO ───
+function renderIntro(card){
+  card.innerHTML=`
+    <div class="card-title">创立公司</div>
+    <div class="card-body">
+      你和两位前同事决定从头创业。资金有限，时间宝贵。<br>
+      你们要做的事只有一件：在<strong>现金流断裂之前</strong>完成流片，并把芯片卖出去。<br><br>
+      先给公司起个名字：
+      <input class="text-input" id="coInput" placeholder="例：晨光半导体" style="margin-top:10px;" maxlength="12">
+      <div style="margin-top:20px;font-size:13px;color:var(--dim2);margin-bottom:8px;">选择你的赛道：</div>
+      <div class="chip-grid" id="chipGrid"></div>
+    </div>
+    <div class="actions">
+      <button class="act-btn primary" id="startBtn" onclick="startGame()" disabled>
+        开始创业
+        <div class="act-cost">（请先选择芯片类型并输入公司名）</div>
+      </button>
+    </div>`;
+
+  const grid=document.getElementById('chipGrid');
+  CHIPS.forEach((c,i)=>{
+    const div=document.createElement('div');
+    div.className='chip-opt';
+    div.innerHTML=`
+      <div class="chip-opt-name">${c.name}</div>
+      <div class="chip-opt-desc">${c.desc}</div>
+      <span class="chip-opt-tag" style="background:rgba(255,255,255,0.06);color:var(--dim2);">${c.node}</span>
+      <span class="chip-opt-tag" style="background:rgba(255,255,255,0.04);color:${c.riskColor};margin-left:4px;">风险${c.risk}</span>`;
+    div.onclick=()=>{
+      document.querySelectorAll('.chip-opt').forEach(d=>d.classList.remove('selected'));
+      div.classList.add('selected');
+      selectedChip=c;
+      checkStart();
+    };
+    grid.appendChild(div);
+  });
+
+  document.getElementById('coInput').addEventListener('input',e=>{
+    companyInput=e.target.value.trim();
+    checkStart();
+  });
+}
+
+function checkStart(){
+  const btn=document.getElementById('startBtn');
+  if(btn){ btn.disabled=!(selectedChip&&companyInput); }
+}
+
+function startGame(){
+  G.company=companyInput;
+  G.chip=selectedChip;
+  G.marketWindow=selectedChip.window;
+  G.tapeoutCost=selectedChip.node==='7nm'?1500:selectedChip.node==='12nm'?600:selectedChip.node==='14nm'?400:180;
+  G.phase=1;
+  addLog(`📌 【${G.company}】成立，赛道：${G.chip.name}`, 'phase');
+  renderPhase();
+}
+
+// ─── PHASE 1: FUNDING ───
+let fundingDone=0;
+function renderFunding(card){
+  fundingDone=0;
+  card.innerHTML=`
+    <div class="card-title">天使融资</div>
+    <div class="card-body">
+      公司刚成立，账上只有创始团队自掏的 <strong>50 万元</strong>。
+      你需要融到足够的钱来招人、买工具、支付流片费用。<br><br>
+      <span style="color:var(--amber);">预计流片费用：${G.tapeoutCost} 万元</span>（${G.chip.node} 制程）<br>
+      可以多次融资，完成后进入招募阶段。
+    </div>
+    <div class="actions" id="fundActions"></div>`;
+
+  G.cash=50; G.totalRaised=50;
+  updateStatus();
+  renderFundingActions();
+}
+
+function renderFundingActions(){
+  const acts=document.getElementById('fundActions');
+  if(!acts) return;
+  acts.innerHTML=`
+    <button class="act-btn" onclick="doFund('angel')" ${fundingDone>=3?'disabled':''}>
+      接受天使投资
+      <div class="act-cost">立即到账 500–1500 万 · 出让 15% 股份</div>
+    </button>
+    <button class="act-btn" onclick="doFund('vc')" ${fundingDone>=3?'disabled':''}>
+      联系 VC 谈 A 轮
+      <div class="act-cost">需要 3 个月谈判 · 到账 2000–5000 万 · 出让 25% 股份</div>
+    </button>
+    <button class="act-btn" onclick="doFund('gov')" ${fundingDone>=3?'disabled':''}>
+      申请政府专项补贴
+      <div class="act-cost">需要 2 个月 · 到账 300–800 万 · 不出让股份</div>
+    </button>
+    <button class="act-btn primary" onclick="endFunding()">
+      完成融资，开始招募团队
+      <div class="act-cost">当前现金：${G.cash} 万</div>
+    </button>`;
+}
+
+function doFund(type){
+  if(type==='angel'){
+    const amt=randInt(500,1500);
+    G.cash+=amt; G.totalRaised+=amt; fundingDone++;
+    addLog(`💰 天使投资到账 ${amt} 万元`, 'good');
+    showPopup('💰 天使投资','到账 <strong>'+amt+'</strong> 万元，已出让部分股权。');
+  } else if(type==='vc'){
+    const success=Math.random()<0.75;
+    monthPasses(3,5);
+    if(success){
+      const amt=randInt(2000,5000);
+      G.cash+=amt; G.totalRaised+=amt; fundingDone++;
+      addLog(`💰 A 轮融资到账 ${amt} 万元`, 'good');
+      showPopup('💰 A 轮融资成功','VC 估值认可你们的方向，到账 <strong>'+amt+'</strong> 万元。');
+    } else {
+      addLog('❌ A 轮融资失败，VC 认为时机未到', 'bad');
+      showPopup('❌ A 轮未能完成','对方认为团队还需要更多验证，本次融资失败。损失了 3 个月。');
+    }
+  } else if(type==='gov'){
+    monthPasses(2,5);
+    const success=Math.random()<0.65;
+    if(success){
+      const amt=randInt(300,800);
+      G.cash+=amt; G.totalRaised+=amt; fundingDone++;
+      addLog(`🏛 政府补贴到账 ${amt} 万元`, 'good');
+      showPopup('🏛 补贴获批','市科技局批准，到账 <strong>'+amt+'</strong> 万元，无股权稀释。');
+    } else {
+      addLog('❌ 政府补贴未获批', 'bad');
+      showPopup('❌ 申请未通过','本批次名额已满，建议明年再申请。损失了 2 个月。');
+    }
+  }
+  if(checkCashAndWindow()) return;
+  renderFundingActions();
+  updateStatus();
+}
+
+function endFunding(){
+  if(G.cash<G.tapeoutCost*0.5){
+    showPopup('⚠️ 资金可能不足','你的现金可能不够支付流片费用（'+G.tapeoutCost+'万）。建议先完成更多融资。');
+    return;
+  }
+  addLog(`融资阶段结束，现金 ${G.cash} 万元`, 'phase');
+  G.phase=2; renderPhase();
+}
+
+// ─── PHASE 2: HIRING ───
+let hiringDone=false;
+function renderHiring(card){
+  hiringDone=false;
+  card.innerHTML=`
+    <div class="card-title">组建团队</div>
+    <div class="card-body">
+      创始团队 <strong>${G.founders} 人</strong>，需要招募工程师完成芯片设计。<br>
+      工程师越多，设计越快、质量越高，但月消耗也越大。<br><br>
+      <span style="color:var(--dim2);">每招一人增加月消耗，基础费用（工具/办公）约 50 万/月</span>
+    </div>
+    <div class="actions" id="hireActions"></div>`;
+
+  G.monthlyBurn=50; // base burn
+  updateStatus();
+  renderHireActions();
+}
+
+function renderHireActions(){
+  const acts=document.getElementById('hireActions');
+  if(!acts) return;
+  acts.innerHTML=`
+    <button class="act-btn" onclick="doHire('senior')">
+      招募资深 IC 工程师（5 年以上）
+      <div class="act-cost">耗时 1 月 · 月薪 +25 万/人 · 设计质量显著提升</div>
+    </button>
+    <button class="act-btn" onclick="doHire('junior')">
+      招募应届生
+      <div class="act-cost">耗时 0.5 月 · 月薪 +8 万/人 · 性价比高但培养需要时间</div>
+    </button>
+    <button class="act-btn" onclick="doHire('poach')">
+      从大厂挖角顶级架构师
+      <div class="act-cost">耗时 2 月 · 月薪 +45 万/人 · 设计质量大幅提升</div>
+    </button>
+    <button class="act-btn" onclick="doHire('outsource')">
+      外包部分子模块设计
+      <div class="act-cost">耗时 0 月 · 一次性 200 万 · 不增加头数</div>
+    </button>
+    <button class="act-btn primary" onclick="endHiring()">
+      团队已组建完毕，开始设计
+      <div class="act-cost">当前：${G.teamSize} 人 · 月消耗 ${G.monthlyBurn} 万</div>
+    </button>`;
+}
+
+function doHire(type){
+  if(type==='senior'){
+    monthPasses(1);
+    G.teamSize+=1; G.monthlyBurn+=25; G.designQ+=10;
+    addLog(`招募资深工程师 1 人 (共${G.teamSize}人)`, 'good');
+    maybeEvent();
+  } else if(type==='junior'){
+    const n=randInt(1,2);
+    monthPasses(1);
+    G.teamSize+=n; G.monthlyBurn+=8*n; G.designQ+=4*n;
+    addLog(`招募应届生 ${n} 人 (共${G.teamSize}人)`, 'good');
+  } else if(type==='poach'){
+    monthPasses(2);
+    G.teamSize+=1; G.monthlyBurn+=45; G.designQ+=18; G.morale+=8;
+    addLog('🌟 从大厂挖角顶级架构师', 'good');
+    maybeEvent();
+  } else if(type==='outsource'){
+    G.cash-=200;
+    G.designQ+=6;
+    addLog('外包子模块设计，一次性支出 200 万', '');
+  }
+  if(checkCashAndWindow()) return;
+  renderHireActions();
+  updateStatus();
+}
+
+function endHiring(){
+  if(G.teamSize<3){
+    showPopup('⚠️ 团队太小','少于 3 名工程师很难完成复杂芯片设计，建议再招募一些。');
+    return;
+  }
+  addLog(`团队组建完成：${G.teamSize} 人，月消耗 ${G.monthlyBurn} 万`, 'phase');
+  G.phase=3; renderPhase();
+}
+
+// ─── PHASE 3: DESIGN ───
+let designActions={rtl:false,dft:false,timing:false,review:false};
+function renderDesign(card){
+  const chip=G.chip;
+  const baseMons={'7nm':8,'12nm':6,'14nm':5,'28nm':4}[chip.node]||6;
+  card.innerHTML=`
+    <div class="card-title">芯片设计</div>
+    <div class="card-body">
+      设计阶段是质量的基础。每一个被跳过的步骤都可能成为流片失败的原因。<br><br>
+      当前设计质量：<strong style="color:${G.designQ>60?'var(--green)':G.designQ>30?'var(--amber)':'var(--red)'}">${G.designQ} 分</strong>
+      <span style="color:var(--dim2);font-size:13px;">（60分以上流片胜算大）</span>
+    </div>
+    <div class="actions" id="designActions"></div>`;
+  renderDesignActions(baseMons);
+}
+
+function renderDesignActions(baseMons){
+  const acts=document.getElementById('designActions');
+  if(!acts) return;
+  acts.innerHTML=`
+    <button class="act-btn ${designActions.rtl?'':'primary'}" onclick="doDesign('rtl',${baseMons})" ${designActions.rtl?'disabled':''}>
+      ${designActions.rtl?'✓ ':''}RTL 逻辑设计与综合
+      <div class="act-cost">耗时 ${baseMons} 月 · 设计质量 +25 分 · 必须完成</div>
+    </button>
+    <button class="act-btn" onclick="doDesign('dft',1)" ${designActions.dft?'disabled':''}>
+      ${designActions.dft?'✓ ':''}DFT 可测试性设计
+      <div class="act-cost">耗时 1 月 · 设计质量 +10 分 · 量产测试必需</div>
+    </button>
+    <button class="act-btn" onclick="doDesign('timing',2)" ${designActions.timing?'disabled':''}>
+      ${designActions.timing?'✓ ':''}时序约束与静态时序分析
+      <div class="act-cost">耗时 2 月 · 设计质量 +15 分 · 避免时序违例</div>
+    </button>
+    <button class="act-btn" onclick="doDesign('review',1)" ${designActions.review?'disabled':''}>
+      ${designActions.review?'✓ ':''}请外部专家做设计 Review
+      <div class="act-cost">耗时 1 月 · 额外支出 80 万 · 设计质量 +12 分，发现隐性问题</div>
+    </button>
+    <button class="act-btn danger" onclick="doDesign('skip',0)">
+      跳过部分步骤，加速流片
+      <div class="act-cost">节省 2 月 · 设计质量 −20 分 · 风险极高</div>
+    </button>
+    <button class="act-btn primary" onclick="endDesign()" ${!designActions.rtl?'disabled':''}>
+      设计完成，进入验证阶段
+      <div class="act-cost">当前设计质量：${G.designQ} 分</div>
+    </button>`;
+}
+
+function doDesign(type, months){
+  const chip=G.chip;
+  if(type==='rtl'){
+    monthPasses(months); G.designQ+=25; designActions.rtl=true;
+    addLog(`RTL 设计完成（${months}个月）`, 'good');
+    maybeEvent();
+  } else if(type==='dft'){
+    monthPasses(1); G.designQ+=10; designActions.dft=true;
+    addLog('DFT 设计完成', 'good');
+  } else if(type==='timing'){
+    monthPasses(2); G.designQ+=15; designActions.timing=true;
+    addLog('时序分析完成，时序质量提升', 'good');
+    maybeEvent();
+  } else if(type==='review'){
+    monthPasses(1); G.cash-=80; G.designQ+=12; designActions.review=true;
+    addLog('外部专家 Review 完成，发现 3 处潜在风险已修复', 'good');
+  } else if(type==='skip'){
+    monthPasses(-2); // save 2 months (negative)
+    G.month=Math.max(0,G.month-2); // actual save
+    G.month += 0; // recalculate
+    G.cash+=G.monthlyBurn*2; // refund months
+    G.designQ=Math.max(0,G.designQ-20);
+    addLog('⚡ 跳过部分设计步骤节省 2 个月，但设计质量下降', 'bad');
+  }
+  if(checkCashAndWindow()) return;
+  renderDesignActions(({'7nm':8,'12nm':6,'14nm':5,'28nm':4}[chip.node]||6));
+  updateStatus();
+}
+
+function endDesign(){
+  addLog(`设计阶段完成，质量 ${G.designQ} 分`, 'phase');
+  G.phase=4; renderPhase();
+}
+
+// ─── PHASE 4: VERIFY ───
+let verifDone={func:false,formal:false,spice:false,drc:false};
+function renderVerify(card){
+  card.innerHTML=`
+    <div class="card-title">验证与检查</div>
+    <div class="card-body">
+      验证是流片前最后的防线。每一次被跳过的检查，都可能在流片后以<strong>上亿元</strong>的代价被发现。<br><br>
+      当前验证覆盖率：<strong style="color:${G.verifQ>60?'var(--green)':G.verifQ>30?'var(--amber)':'var(--red)'}">${G.verifQ} 分</strong>
+      &nbsp;·&nbsp; 预计流片成功率：<strong>${calcRate()}%</strong>
+    </div>
+    <div class="actions" id="verifActions"></div>`;
+  renderVerifActions();
+}
+
+function renderVerifActions(){
+  const acts=document.getElementById('verifActions');
+  if(!acts) return;
+  acts.innerHTML=`
+    <button class="act-btn ${verifDone.func?'':'primary'}" onclick="doVerif('func')" ${verifDone.func?'disabled':''}>
+      ${verifDone.func?'✓ ':''}功能仿真（RTL Simulation）
+      <div class="act-cost">耗时 2 月 · 验证覆盖率 +20 分 · 基础必做</div>
+    </button>
+    <button class="act-btn" onclick="doVerif('formal')" ${verifDone.formal?'disabled':''}>
+      ${verifDone.formal?'✓ ':''}形式验证（Formal Verification）
+      <div class="act-cost">耗时 1 月 · 工具费 120 万 · 覆盖率 +25 分 · 发现难以仿真的边角 bug</div>
+    </button>
+    <button class="act-btn" onclick="doVerif('spice')" ${verifDone.spice?'disabled':''}>
+      ${verifDone.spice?'✓ ':''}SPICE 电路级仿真
+      <div class="act-cost">耗时 1 月 · 覆盖率 +15 分 · 检查模拟模块和时序</div>
+    </button>
+    <button class="act-btn" onclick="doVerif('drc')" ${verifDone.drc?'disabled':''}>
+      ${verifDone.drc?'✓ ':''}DRC + LVS 物理验证
+      <div class="act-cost">耗时 1 月 · 覆盖率 +20 分 · 防止物理设计缺陷进入晶圆</div>
+    </button>
+    <button class="act-btn danger" onclick="doVerif('rush')">
+      直接流片，相信自己的代码
+      <div class="act-cost">跳过验证 · 节省 2 月 · 成功率取决于运气</div>
+    </button>
+    <button class="act-btn primary" onclick="endVerify()">
+      验证完成，准备流片
+      <div class="act-cost">预计成功率：${calcRate()}% · 流片费：${G.tapeoutCost} 万</div>
+    </button>`;
+}
+
+function doVerif(type){
+  if(type==='func'){
+    monthPasses(2); G.verifQ+=20; verifDone.func=true;
+    addLog('功能仿真完成，发现并修复若干 bug', 'good');
+    maybeEvent();
+  } else if(type==='formal'){
+    monthPasses(1); G.cash-=120; G.verifQ+=25; verifDone.formal=true;
+    addLog('形式验证完成，发现 2 处状态机边角异常已修复', 'good');
+  } else if(type==='spice'){
+    monthPasses(1); G.verifQ+=15; verifDone.spice=true;
+    addLog('SPICE 仿真完成，时序 Margin 满足要求', 'good');
+  } else if(type==='drc'){
+    monthPasses(1); G.verifQ+=20; verifDone.drc=true;
+    addLog('DRC/LVS 通过，物理设计无违例', 'good');
+    maybeEvent();
+  } else if(type==='rush'){
+    addLog('⚡ 跳过验证直接流片……', 'bad');
+    G.phase=5; renderPhase(); return;
+  }
+  if(checkCashAndWindow()) return;
+  renderVerifActions();
+  updateStatus();
+}
+
+function endVerify(){
+  addLog(`验证完成，覆盖率 ${G.verifQ} 分，流片成功率 ${calcRate()}%`, 'phase');
+  G.phase=5; renderPhase();
+}
+
+// ─── PHASE 5: TAPE-OUT ───
+function renderTapeout(card){
+  const rate=calcRate();
+  const windowLeft=Math.max(0,G.marketWindow-G.month);
+  card.innerHTML=`
+    <div class="card-title">准备流片</div>
+    <div class="card-body">
+      这是最关键的一刻。你即将把设计图纸交给台积电，<br>
+      他们将在晶圆上把你的电路刻出来。<br><br>
+      一旦开始，<strong>没有后台可以登录，没有代码可以改</strong>。<br><br>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;">
+        <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:14px;">
+          <div style="font-size:11px;color:var(--dim2);margin-bottom:4px;">流片费用</div>
+          <div style="font-size:24px;font-weight:900;color:var(--red)">${G.tapeoutCost} 万元</div>
+          <div style="font-size:11px;color:var(--dim2);margin-top:2px;">${G.chip.node} 制程</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:14px;">
+          <div style="font-size:11px;color:var(--dim2);margin-bottom:4px;">首次流片成功率</div>
+          <div style="font-size:24px;font-weight:900;color:${rate<20?'var(--red)':rate<40?'var(--amber)':'var(--green)'}">${rate}%</div>
+          <div style="font-size:11px;color:var(--dim2);margin-top:2px;">行业平均 14%</div>
+        </div>
+      </div>
+      <div style="margin-top:12px;font-size:13px;color:${windowLeft<6?'var(--red)':'var(--amber)'};">
+        ⏰ 市场窗口剩余 ${windowLeft} 个月
+      </div>
+    </div>
+    <div class="actions">
+      <button class="act-btn primary" onclick="doTapeout()" ${G.cash<G.tapeoutCost?'disabled':''} style="padding:16px;">
+        🎴 确认流片 · 支付 ${G.tapeoutCost} 万元
+        <div class="act-cost">${G.cash<G.tapeoutCost?'⚠️ 现金不足，无法流片':'下单后约 6 个月拿到样品'}</div>
+      </button>
+      ${G.cash<G.tapeoutCost?`<button class="act-btn" onclick="G.phase=1;renderPhase();">返回融资阶段追加资金</button>`:''}
+    </div>`;
+}
+
+function doTapeout(){
+  G.cash -= G.tapeoutCost;
+  G.tapeoutTries++;
+  addLog(`🎴 流片开始！支付 ${G.tapeoutCost} 万元，等待结果…`, 'phase');
+
+  // Show wafer animation
+  const card=document.getElementById('gameCard');
+  card.innerHTML='';
+  const ws=document.getElementById('waferScene');
+  ws.style.display='flex';
+  card.appendChild(ws);
+
+  buildWafer();
+  runTapeoutAnim();
+}
+
+function buildWafer(){
+  const grid=document.getElementById('waferGrid');
+  grid.innerHTML='';
+  const cols=9;
+  grid.style.gridTemplateColumns=`repeat(${cols},1fr)`;
+  for(let i=0;i<cols*cols;i++){
+    const div=document.createElement('div');
+    div.className='die pending';
+    // clip corners to make it look round
+    const row=Math.floor(i/cols), col=i%cols;
+    const cx=col-4, cy=row-4;
+    if(cx*cx+cy*cy>19) div.className='die edge';
+    grid.appendChild(div);
+  }
+}
+
+function runTapeoutAnim(){
+  const status=document.getElementById('waferStatus');
+  const steps=[
+    [0,'光罩文件提交台积电…'],
+    [1200,'光刻曝光进行中…'],
+    [2400,'离子注入 & 蚀刻…'],
+    [3600,'金属层沉积…'],
+    [4800,'晶圆测试中…'],
+    [5600,'统计良率…'],
+  ];
+  steps.forEach(([t,msg])=>{
+    setTimeout(()=>{ status.textContent=msg; }, t);
+  });
+
+  // Reveal dies one by one
+  const dies=[...document.querySelectorAll('.die.pending')];
+  const rate=calcRate()/100;
+  dies.forEach((die,i)=>{
+    setTimeout(()=>{
+      die.className='die '+(Math.random()<rate?'good':'fail');
+    }, 800 + i*60);
+  });
+
+  // Calculate actual result after all reveals
+  setTimeout(()=>{
+    const goodCount=document.querySelectorAll('.die.good').length;
+    const total=document.querySelectorAll('.die:not(.edge)').length;
+    const yield_=Math.round(goodCount/total*100);
+    document.getElementById('yieldPct').textContent=yield_+'%';
+    const fill=document.getElementById('yieldFill');
+    fill.style.background=yield_>50?'var(--green)':yield_>25?'var(--amber)':'var(--red)';
+    setTimeout(()=>{ fill.style.width=yield_+'%'; }, 100);
+
+    // Determine win/fail (based on calcRate)
+    const success=Math.random()*100<calcRate();
+
+    setTimeout(()=>{
+      if(success){
+        status.innerHTML='<span style="color:var(--green);font-weight:900;">✅ 流片成功！样品质量符合预期</span>';
+        G.tapeoutSuccess=true;
+        monthPasses(6); // fab time
+        addLog(`✅ 流片成功！良率 ${yield_}%，进入测试阶段`, 'good');
+        setTimeout(()=>{
+          ws.style.display='none';
+          G.phase=6; renderPhase();
+        }, 2000);
+      } else {
+        const reason=FAILURE_MSGS[randInt(0,FAILURE_MSGS.length-1)];
+        status.innerHTML=`<span style="color:var(--red);font-weight:900;">❌ 流片失败</span><br><span style="font-size:11px;color:var(--dim2);">${reason}</span>`;
+        monthPasses(6);
+        addLog(`❌ 流片失败：${reason}`, 'bad');
+        setTimeout(()=>{
+          ws.style.display='none';
+          if(checkCashAndWindow()) return;
+          // offer retry
+          const card2=document.getElementById('gameCard');
+          card2.innerHTML=`
+            <div class="card-title" style="color:var(--red);">流片失败</div>
+            <div class="card-body">
+              <strong style="color:var(--red);">原因：${reason}</strong><br><br>
+              你已累计尝试 <strong>${G.tapeoutTries}</strong> 次，消耗约 <strong>${G.tapeoutTries*G.tapeoutCost}</strong> 万元在流片上。<br>
+              每次失败都会让下次成功率降低（台积电认为你们设计有问题）。<br><br>
+              下次流片成功率：<strong style="color:var(--amber);">${calcRate()}%</strong><br>
+              剩余现金：<strong>${G.cash} 万</strong>
+            </div>
+            <div class="actions">
+              <button class="act-btn primary" onclick="G.phase=3;designActions={rtl:false,dft:false,timing:false,review:false};renderPhase();">
+                回到设计阶段，重新修复
+                <div class="act-cost">需要时间修复，但提升下次成功率</div>
+              </button>
+              <button class="act-btn" onclick="G.phase=5;renderPhase();">
+                直接再次流片
+                <div class="act-cost">风险极高，但节省时间</div>
+              </button>
+            </div>`;
+          updateStatus();
+        }, 2500);
+      }
+    }, 6800);
+  }, 6000);
+}
+
+// ─── PHASE 6: POST ───
+let postDone={test:false,sample:false};
+function renderPost(card){
+  const windowLeft=Math.max(0,G.marketWindow-G.month);
+  card.innerHTML=`
+    <div class="card-title">量产与销售</div>
+    <div class="card-body">
+      芯片样品回来了！但这还没结束——你需要完成测试、送样给客户，才能签到订单。<br><br>
+      <span style="color:${windowLeft<6?'var(--red)':'var(--amber)'};">⏰ 市场窗口剩余 ${windowLeft} 个月</span><br>
+      ${windowLeft<6?'<span style="color:var(--red);">⚠️ 窗口即将关闭，竞争对手已占据市场！</span>':''}
+    </div>
+    <div class="actions" id="postActions"></div>`;
+  renderPostActions(windowLeft);
+}
+
+function renderPostActions(windowLeft){
+  const acts=document.getElementById('postActions');
+  if(!acts) return;
+  acts.innerHTML=`
+    <button class="act-btn ${postDone.test?'':'primary'}" onclick="doPost('test')" ${postDone.test?'disabled':''}>
+      ${postDone.test?'✓ ':''}芯片功能测试 & ATE 测试
+      <div class="act-cost">耗时 2 月 · 支出 80 万 · 确认量产良率</div>
+    </button>
+    <button class="act-btn" onclick="doPost('sample')" ${postDone.sample||!postDone.test?'disabled':''}>
+      ${postDone.sample?'✓ ':''}向目标客户送样
+      <div class="act-cost">耗时 1 月 · 客户评估确认</div>
+    </button>
+    <button class="act-btn primary" onclick="doPost('sell')" ${!postDone.sample?'disabled':''}>
+      签下订单，量产交付
+      <div class="act-cost">完成游戏</div>
+    </button>`;
+}
+
+function doPost(type){
+  const windowLeft=Math.max(0,G.marketWindow-G.month);
+  if(type==='test'){
+    monthPasses(2); G.cash-=80; postDone.test=true;
+    addLog('ATE 测试完成，量产良率 68%，可以量产', 'good');
+    maybeEvent();
+  } else if(type==='sample'){
+    monthPasses(1); postDone.sample=true;
+    addLog('客户送样完成，3 家客户完成评估', 'good');
+  } else if(type==='sell'){
+    if(G.month>G.marketWindow+3){
+      endGame('过时');
+    } else {
+      endGame('胜利');
+    }
+    return;
+  }
+  if(checkCashAndWindow()) return;
+  renderPostActions(Math.max(0,G.marketWindow-G.month));
+  updateStatus();
+}
+
+// ══════════════════════════════════════════════
+//  END GAME
+// ══════════════════════════════════════════════
+function endGame(type){
+  const overlay=document.getElementById('resultOverlay');
+  overlay.style.display='flex';
+  const box=overlay.querySelector('.result-box');
+  box.style.borderColor='rgba(255,255,255,0.1)';
+
+  const monthsTotal=G.month;
+  const cashSpent=G.totalRaised-G.cash;
+  const tries=G.tapeoutTries;
+
+  let icon,title,sub,color;
+  if(type==='胜利'){
+    icon='🎉'; title='流片成功，顺利量产！';
+    sub=`历经 <strong>${monthsTotal} 个月</strong>，${G.company} 终于完成了从 0 到量产的全过程。<br>
+    这一刻值得铭记。`;
+    color='var(--green)'; box.style.borderColor='rgba(46,196,182,0.4)';
+  } else if(type==='过时'){
+    icon='⏰'; title='芯片已经过时';
+    sub=`芯片流片成功了，但市场已经被竞争对手占领。<br>你的 ${G.chip.name} 上市时已落后一代，无人问津。`;
+    color='var(--amber)'; box.style.borderColor='rgba(255,209,102,0.4)';
+  } else {
+    icon='💸'; title='现金流断裂，公司倒闭';
+    sub=`在第 <strong>${monthsTotal} 个月</strong>，账上的钱终于烧完了。<br>
+    这是大多数芯片创业公司的结局。`;
+    color='var(--red)'; box.style.borderColor='rgba(255,69,69,0.4)';
+  }
+
+  document.getElementById('rIcon').textContent=icon;
+  document.getElementById('rTitle').innerHTML=`<span style="color:${color}">${title}</span>`;
+  document.getElementById('rSub').innerHTML=sub;
+  document.getElementById('rStats').innerHTML=`
+    <div class="rstat">
+      <div class="rstat-val" style="color:var(--amber)">${monthsTotal} 月</div>
+      <div class="rstat-label">总用时</div>
+    </div>
+    <div class="rstat">
+      <div class="rstat-val" style="color:var(--red)">${cashSpent} 万</div>
+      <div class="rstat-label">资金消耗</div>
+    </div>
+    <div class="rstat">
+      <div class="rstat-val" style="color:${tries<=1?'var(--green)':'var(--red)'}">${tries} 次</div>
+      <div class="rstat-label">流片次数</div>
+    </div>`;
+
+  addLog(`游戏结束：${title}`, type==='胜利'?'good':'bad');
+}
+
+// ══════════════════════════════════════════════
+//  START
+// ══════════════════════════════════════════════
+initGame();
+</script>
+</body>
+</html>
